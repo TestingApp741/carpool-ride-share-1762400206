@@ -1,0 +1,231 @@
+<header>
+  <h1>Carpool App Backend Smoke Test</h1>
+  <p>Quickly verify backend API endpoints for the carpool mobile application.</p>
+</header>
+<main>
+  <section aria-labelledby="test-endpoints-title">
+    <h2 id="test-endpoints-title">API Endpoint Tests</h2>
+    <form id="test-form" aria-describedby="form-instructions">
+      <p id="form-instructions">Select an endpoint to test and click "Run Test". Results will appear below.</p>
+      <label for="endpoint-select">Choose Endpoint:</label>
+      <select id="endpoint-select" name="endpoint" required aria-required="true">
+        <option value="" disabled selected>Select an endpoint</option>
+        <option value="/api/status">GET /api/status</option>
+        <option value="/api/users">GET /api/users</option>
+        <option value="/api/rides">GET /api/rides</option>
+        <option value="/api/health">GET /api/health</option>
+      </select>
+      <button type="submit" id="run-test-btn">Run Test</button>
+    </form>
+    <section id="test-results" aria-live="polite" aria-atomic="true" tabindex="0" role="region" aria-label="Test results">
+      <h3>Test Results</h3>
+      <pre id="results-content" aria-live="off" aria-relevant="additions"></pre>
+    </section>
+  </section>
+</main>
+<style>
+  :root {
+    --color-primary: #2a7ae2;
+    --color-success: #2e7d32;
+    --color-error: #c62828;
+    --color-bg: #f9f9f9;
+    --color-text: #222;
+    --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen,
+      Ubuntu, Cantarell, "Open Sans", "Helvetica Neue", sans-serif;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    font-family: var(--font-family);
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    line-height: 1.5;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 1rem;
+  }
+  header {
+    max-width: 600px;
+    width: 100%;
+    margin-bottom: 1rem;
+    text-align: center;
+  }
+  header h1 {
+    margin: 0 0 0.25rem 0;
+    font-size: 1.75rem;
+  }
+  header p {
+    margin: 0;
+    color: #555;
+  }
+  main {
+    max-width: 600px;
+    width: 100%;
+    background: white;
+    border-radius: 6px;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.1);
+    padding: 1rem 1.5rem 2rem 1.5rem;
+  }
+  h2 {
+    margin-top: 0;
+    font-size: 1.25rem;
+    border-bottom: 2px solid var(--color-primary);
+    padding-bottom: 0.25rem;
+  }
+  form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+  label {
+    flex: 1 0 100%;
+    font-weight: 600;
+  }
+  select {
+    flex: 1 1 auto;
+    min-width: 180px;
+    padding: 0.4rem 0.5rem;
+    font-size: 1rem;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    background: white;
+    transition: border-color 0.2s ease-in-out;
+  }
+  select:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 3px var(--color-primary);
+  }
+  button {
+    flex: 0 0 auto;
+    padding: 0.5rem 1rem;
+    font-size: 1rem;
+    font-weight: 600;
+    color: white;
+    background-color: var(--color-primary);
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background-color 0.2s ease-in-out;
+  }
+  button:disabled {
+    background-color: #999;
+    cursor: not-allowed;
+  }
+  button:hover:not(:disabled),
+  button:focus:not(:disabled) {
+    background-color: #1a5fcc;
+  }
+  #test-results {
+    background-color: #f4f6f8;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    padding: 1rem;
+    max-height: 300px;
+    overflow-y: auto;
+    font-family: monospace, monospace;
+    font-size: 0.9rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  #test-results h3 {
+    margin-top: 0;
+    font-weight: 600;
+    font-size: 1rem;
+    color: var(--color-primary);
+  }
+  .status-success {
+    color: var(--color-success);
+    font-weight: 700;
+  }
+  .status-error {
+    color: var(--color-error);
+    font-weight: 700;
+  }
+</style>
+<script>
+  (() => {
+    const form = document.getElementById('test-form');
+    const endpointSelect = document.getElementById('endpoint-select');
+    const resultsContent = document.getElementById('results-content');
+    const runTestBtn = document.getElementById('run-test-btn');
+
+    // Utility to safely stringify JSON with indentation, fallback to string if not JSON
+    function safeStringify(data) {
+      try {
+        if (typeof data === 'string') {
+          // Try parse to pretty print if JSON string
+          const parsed = JSON.parse(data);
+          return JSON.stringify(parsed, null, 2);
+        }
+        return JSON.stringify(data, null, 2);
+      } catch {
+        return String(data);
+      }
+    }
+
+    // Display result with status and message
+    function displayResult(status, message, isError = false) {
+      const statusClass = isError ? 'status-error' : 'status-success';
+      const time = new Date().toLocaleTimeString();
+      resultsContent.textContent = `[${time}] ${status}\n${message}`;
+      resultsContent.className = statusClass;
+      resultsContent.focus();
+    }
+
+    // Fetch wrapper with timeout and error handling
+    async function fetchWithTimeout(resource, options = {}, timeout = 8000) {
+      const controller = new AbortController();
+      const id = setTimeout(() => controller.abort(), timeout);
+      try {
+        const response = await fetch(resource, { ...options, signal: controller.signal });
+        clearTimeout(id);
+        return response;
+      } catch (error) {
+        clearTimeout(id);
+        throw error;
+      }
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const endpoint = endpointSelect.value;
+      if (!endpoint) {
+        displayResult('Error', 'Please select an endpoint to test.', true);
+        return;
+      }
+      runTestBtn.disabled = true;
+      displayResult('Info', `Testing endpoint: ${endpoint} ...`);
+      try {
+        const response = await fetchWithTimeout(endpoint, { method: 'GET' }, 8000);
+        const contentType = response.headers.get('content-type') || '';
+        let bodyText;
+        if (contentType.includes('application/json')) {
+          const json = await response.json();
+          bodyText = safeStringify(json);
+        } else {
+          bodyText = await response.text();
+        }
+        if (response.ok) {
+          displayResult(`Success (${response.status})`, bodyText, false);
+        } else {
+          displayResult(`Error (${response.status})`, bodyText, true);
+        }
+      } catch (error) {
+        if (error.name === 'AbortError') {
+          displayResult('Error', 'Request timed out after 8 seconds.', true);
+        } else {
+          displayResult('Error', `Network or server error: ${error.message}`, true);
+        }
+      } finally {
+        runTestBtn.disabled = false;
+      }
+    });
+  })();
+</script>
